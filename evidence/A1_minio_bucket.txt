@@ -1,0 +1,10 @@
+# A1 2026-12-06T21:17:55+05:00
+{
+    "Location": "/cwfb-s23068801-files"
+}
+versioning enabled
+{
+    "Status": "Enabled"
+}
+# anonymous access check (expect AccessDenied):
+HTTP 403
