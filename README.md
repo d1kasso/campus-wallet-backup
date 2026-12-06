@@ -122,6 +122,11 @@ docker compose --profile cluster up -d --build api backup-worker-1 backup-worker
 
 ## Changes vs. reference
 
+- **Bug fix — `yb-volume-init` service.** With the pinned image `yugabytedb/yugabyte:2026.1.3.2-b1`
+  the database runs as non-root `uid 10001`, but a new Docker named volume is mounted owned by root, so
+  `yb1` crashed in a restart loop with `PermissionError: /home/yugabyte/yb_data/conf`. A one-shot
+  container now runs `chown -R 10001:100` on the yb1/yb2/yb3 volumes, and every database node starts
+  only after it completes (`depends_on: condition: service_completed_successfully`).
 - `AWS_DEFAULT_REGION=us-east-1` in `.env.example` and passed to the containers: MinIO ignores the
   region, but the AWS CLI and boto3 refuse to sign requests without one.
 - `scripts/demo_endterm.sh`: scripted A3–A4 run that also shows invalid requests failing and saves raw
