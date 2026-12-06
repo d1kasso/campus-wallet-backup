@@ -1,0 +1,9 @@
+.env
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# local demo artefacts produced by the A3/A4 commands (kept out of Git)
+sample.txt
+backup-copy.txt
+restored-copy.txt
