@@ -1,0 +1,30 @@
+# Secret check 2026-12-06T21:31:36+05:00
+tracked files:
+.env.example
+.gitattributes
+.gitignore
+Dockerfile
+README.md
+app/__init__.py
+app/config.py
+app/db.py
+app/main.py
+app/schema.sql
+app/storage.py
+app/worker.py
+docker-compose.yml
+evidence/.gitkeep
+evidence/A1_minio_bucket.txt
+evidence/A2_stack_health.txt
+evidence/A5_pytest.txt
+evidence/demo_20261206_213113.txt
+report/slides/.gitkeep
+requirements.txt
+scripts/demo_endterm.sh
+scripts/load_transfers.py
+scripts/simulate_loss.py
+tests/test_integration.py
+
+ADMIN_TOKEN: not in any tracked/staged file (OK)
+AWS_SECRET_ACCESS_KEY: not in any tracked/staged file (OK)
+.env ignored: .env

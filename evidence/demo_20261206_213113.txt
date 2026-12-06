@@ -1,0 +1,41 @@
+
+========== 0. Health (RUN_ID must be CWFB-S23068801-RUN01) ==========
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}
+
+========== A3. Upload sample.txt ==========
+{"file_id":"c64a3908-6625-46f2-a949-b048d178d204","sha256":"b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96","status":"UPLOADED","run_id":"CWFB-S23068801-RUN01"}
+FILE_ID=c64a3908-6625-46f2-a949-b048d178d204
+
+========== A3. Invalid requests fail clearly ==========
+no token      -> 401
+empty file    -> {"detail":"Empty files are not allowed"} 422
+unknown file  -> {"detail":"File not found"} 404
+
+========== A3. Wait for BACKED_UP / VERIFIED ==========
+{"file":{"file_id":"c64a3908-6625-46f2-a949-b048d178d204","run_id":"CWFB-S23068801-RUN01","owner_name":"student-S23068801","original_name":"sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96","size_bytes":50,"status":"BACKED_UP"},"backup_job":{"status":"VERIFIED","worker_id":"worker-1","attempts":1,"last_error":null}}
+backup-worker-1-1  | 2026-12-06 16:31:04,341 INFO starting worker=worker-1 run=CWFB-S23068801-RUN01
+backup-worker-1-1  | 2026-12-06 16:31:13,730 INFO backup verified file=c64a3908-6625-46f2-a949-b048d178d204 attempts=1
+
+========== A3. Independent S3 check: original vs backup ==========
+2026-12-06 21:31:13         50 originals/CWFB-S23068801-RUN01/c64a3908-6625-46f2-a949-b048d178d204/sample.txt
+2026-12-06 21:31:13         50 backups/CWFB-S23068801-RUN01/c64a3908-6625-46f2-a949-b048d178d204/sample.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *sample.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *backup-copy.txt
+
+========== A4. Delete ONLY the original ==========
+ORIGINAL_KEY=originals/CWFB-S23068801-RUN01/c64a3908-6625-46f2-a949-b048d178d204/sample.txt
+Deleted original object for the recovery exercise: originals/CWFB-S23068801-RUN01/c64a3908-6625-46f2-a949-b048d178d204/sample.txt
+head-object on the original (must fail):
+
+aws: [ERROR]: An error occurred (404) when calling the HeadObject operation: Not Found
+-> original is gone
+
+========== A4. Restore from the verified backup ==========
+{"file_id":"c64a3908-6625-46f2-a949-b048d178d204","status":"RESTORED","restored_key":"restored/CWFB-S23068801-RUN01/c64a3908-6625-46f2-a949-b048d178d204/sample.txt","sha256":"b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96"}
+{"file":{"file_id":"c64a3908-6625-46f2-a949-b048d178d204","run_id":"CWFB-S23068801-RUN01","owner_name":"student-S23068801","original_name":"sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96","size_bytes":50,"status":"RESTORED"},"backup_job":{"status":"VERIFIED","worker_id":"worker-1","attempts":1,"last_error":null}}
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *sample.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *backup-copy.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *restored-copy.txt
+RESTORE TEST PASSED
+
+Saved to evidence/demo_20261206_213113.txt
