@@ -1,6 +1,6 @@
 # Campus Wallet, Receipt Backup and Recovery
 
-CSS4004 Distributed and Cloud Computing — student S23068801, `RUN_ID=CWFB-S23068801-RUN01`.
+CSS4004 Distributed and Cloud Computing — Almazuly Dias (S23068801), `RUN_ID=CWFB-S23068801-RUN01`.
 
 This repository combines two assessments in one system:
 
