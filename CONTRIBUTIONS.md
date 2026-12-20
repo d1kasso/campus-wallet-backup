@@ -5,11 +5,23 @@ Student: Almazuly Dias (S23068801) · RUN_ID `CWFB-S23068801-RUN01` · submissio
 
 ## 1. Where the code comes from
 
-The application code is the course reference implementation from the lab tutorial (Part C):
-`app/main.py`, `app/worker.py`, the schema, `tests/test_integration.py`, `scripts/` and the Compose file.
-I did not write it from scratch. My work was to deploy it, run every step of Part A and Part B on my
-own machine, find and fix what did not work, and record real evidence. Section 3 lists every change I
-made to the reference code.
+The application code is the course reference implementation from the lab document
+(`CSS4004_Campus_Wallet_Backup_Recovery_Full_Lab.docx`, Part C); I did not write it from scratch.
+A line-by-line comparison with the document gives:
+
+| File | Lines found in the lab document |
+|---|---|
+| `app/config.py`, `app/db.py`, `app/storage.py` | all |
+| `app/main.py` | 217 / 225 (the rest: the 200-on-replay fix, line wraps) |
+| `app/worker.py` | 99 / 102 |
+| `app/schema.sql` | 50 / 53 |
+| `tests/test_integration.py` | 74 / 75 |
+| `scripts/load_transfers.py`, `scripts/simulate_loss.py`, `Dockerfile`, `requirements.txt` | all |
+| `docker-compose.yml` | 60 / 81 (added: `yb-volume-init`, yb1 master addresses) |
+
+Our own files: `scripts/demo_endterm.sh`, `DEPLOYMENT.md`, the report, slides and everything in `evidence/`.
+The work was to deploy the reference, run every step of Part A and Part B on my machine, fix what
+did not work (section 3), and record real evidence.
 
 ## 2. Work log
 
@@ -35,22 +47,14 @@ Details: `evidence/B3_idempotency_status_fix.txt` and `evidence/B6_incident_note
 
 ## 4. AI assistance
 
-I used Claude (Anthropic) through Claude Code throughout the project. It did a large part of the
-hands-on work:
-- set up the repository from the reference;
-- ran the commands and experiments;
-- wrote the scripts that drive the terminal and take the screenshots;
-- diagnosed the failures in section 3;
-- drafted the report, slides and documentation.
-
-Commits it prepared carry a `Co-Authored-By: Claude` line.
-
-My part:
-- I chose what to do and in what order;
-- I decided which fixes to keep;
-- I checked the results against the raw output;
-- I ran the endterm demo live myself;
-- I am responsible for every result submitted.
+The application code comes from the course lab document (Part C). I worked with Claude (Anthropic,
+Claude Code) as an assistant in my own terminal session on my machine. We went through the
+deployment and the B1–B9 experiments together: Claude executed the commands and recorded the
+screenshots under my direction. When something failed (the YugabyteDB volume crash, the 201 replay,
+the hung yb1 node, yb1's master address), we analysed the cause together and I chose the fix.
+Claude drafted the report, slides and documentation, and I checked every result against the raw
+output. I ran the endterm demo live myself and will run the final demonstration myself. I am
+responsible for every result submitted. Commits prepared with Claude carry a `Co-Authored-By: Claude` line.
 
 All numbers in the report and slides come from my own runs (`evidence/run_manifest.txt`), not from
 examples or other runs.
