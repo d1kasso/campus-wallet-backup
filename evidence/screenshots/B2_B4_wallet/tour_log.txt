@@ -1,0 +1,293 @@
+=== B2_B4_wallet STEP 01 - B2. Create two personalised accounts (Almazuly = sender, Dias = receiver) === 2026-12-20 16:22:23 +0500
+$ A=$(curl -s -X POST $API/accounts -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d "{\"owner_name\":\"Almazuly-$RUN_ID\",\"initial_balance\":\"1000.00\"}"); echo "$A" | json
+{
+    "account_id": "4cbd1012-7764-4335-ae37-83356a6460ec",
+    "owner_name": "Almazuly-CWFB-S23068801-RUN01",
+    "balance": "1000.00",
+    "run_id": "CWFB-S23068801-RUN01"
+}
+$ B=$(curl -s -X POST $API/accounts -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d "{\"owner_name\":\"Dias-$RUN_ID\",\"initial_balance\":\"100.00\"}"); echo "$B" | json
+{
+    "account_id": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+    "owner_name": "Dias-CWFB-S23068801-RUN01",
+    "balance": "100.00",
+    "run_id": "CWFB-S23068801-RUN01"
+}
+$ export SENDER_ID=$(echo "$A" | jget "d[\"account_id\"]") RECEIVER_ID=$(echo "$B" | jget "d[\"account_id\"]"); echo "SENDER_ID=$SENDER_ID"; echo "RECEIVER_ID=$RECEIVER_ID"
+SENDER_ID=4cbd1012-7764-4335-ae37-83356a6460ec
+RECEIVER_ID=b4217d87-e7af-4cbd-a814-e1ed9254bfe7
+$ curl -s $API/accounts | json
+[
+    {
+        "account_id": "bd2ec793-df7d-4582-b3ef-e0ff20c61461",
+        "owner_name": "Alice-CWFB-S23068801-RUN01",
+        "balance": "975.00"
+    },
+    {
+        "account_id": "4cbd1012-7764-4335-ae37-83356a6460ec",
+        "owner_name": "Almazuly-CWFB-S23068801-RUN01",
+        "balance": "1000.00"
+    },
+    {
+        "account_id": "cf1f5375-9af9-4f9c-a2b0-5cabeeed228e",
+        "owner_name": "Bob-CWFB-S23068801-RUN01",
+        "balance": "125.00"
+    },
+    {
+        "account_id": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+        "owner_name": "Dias-CWFB-S23068801-RUN01",
+        "balance": "100.00"
+    },
+    {
+        "account_id": "bcc7e2e1-d28d-4115-a062-7e14be4044fe",
+        "owner_name": "Poor-CWFB-S23068801-RUN01",
+        "balance": "20.00"
+    },
+    {
+        "account_id": "fa9e83f9-7eb6-4c9f-9edc-826fd4d4e58e",
+        "owner_name": "Poor2-CWFB-S23068801-RUN01",
+        "balance": "20.00"
+    },
+    {
+        "account_id": "54640db0-7a62-4e33-9901-a0080e29a81b",
+        "owner_name": "Poor3-CWFB-S23068801-RUN01",
+        "balance": "20.00"
+    },
+    {
+        "account_id": "928b0b62-9b27-49ca-bbf4-384a2b7a793c",
+        "owner_name": "Receiver1-CWFB-S23068801-RUN01",
+        "balance": "80.00"
+    },
+    {
+        "account_id": "4e58158f-5d89-4eef-b3c2-d2ea988a5d9a",
+        "owner_name": "Receiver2-CWFB-S23068801-RUN01",
+        "balance": "0.00"
+    },
+    {
+        "account_id": "70e2111d-cdd1-4ccb-b676-ce3645f6fc84",
+        "owner_name": "Receiver3-CWFB-S23068801-RUN01",
+        "balance": "80.00"
+    },
+    {
+        "account_id": "ef1c233f-b88f-485c-bb65-f16af6f3968a",
+        "owner_name": "Receiver4-CWFB-S23068801-RUN01",
+        "balance": "0.00"
+    },
+    {
+        "account_id": "7ec28543-8563-4bb3-8d7d-7a9e6facffc3",
+        "owner_name": "Receiver5-CWFB-S23068801-RUN01",
+        "balance": "80.00"
+    },
+    {
+        "account_id": "ff8a8f82-fbc3-471b-b4d6-866a3f800458",
+        "owner_name": "Receiver6-CWFB-S23068801-RUN01",
+        "balance": "0.00"
+    }
+]
+
+=== B2_B4_wallet STEP 02 - B2. Transfer 25.00 from Almazuly to Dias with an idempotency key === 2026-12-20 16:22:28 +0500
+$ export PAYMENT_KEY="pay-$RUN_ID-002"; echo "$PAYMENT_KEY"
+pay-CWFB-S23068801-RUN01-002
+$ curl -s -o "$RESPF" -w "HTTP %{http_code}\n" -X POST $API/transfers -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: $PAYMENT_KEY" -H "Content-Type: application/json" -d "{\"from_account\":\"$SENDER_ID\",\"to_account\":\"$RECEIVER_ID\",\"amount\":\"25.00\"}"; cat "$RESPF" | json
+HTTP 201
+{
+    "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248",
+    "run_id": "CWFB-S23068801-RUN01",
+    "idempotency_key": "pay-CWFB-S23068801-RUN01-002",
+    "from_account": "4cbd1012-7764-4335-ae37-83356a6460ec",
+    "to_account": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+    "amount": "25.00",
+    "status": "RECEIPT_PENDING",
+    "receipt": {
+        "file_id": "a27117c8-56fa-4add-a2dc-25519517cf67",
+        "run_id": "CWFB-S23068801-RUN01",
+        "owner_name": "wallet-service",
+        "original_name": "receipt-6ecde64e-b492-48e5-b459-dc7dde02e248.json",
+        "file_kind": "RECEIPT",
+        "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248",
+        "sha256": null,
+        "size_bytes": null,
+        "status": "PENDING"
+    }
+}
+$ export TRANSFER_ID=$(cat "$RESPF" | jget "d[\"transfer_id\"]") RECEIPT_FILE_ID=$(cat "$RESPF" | jget "d[\"receipt\"][\"file_id\"]"); echo "TRANSFER_ID=$TRANSFER_ID"; echo "RECEIPT_FILE_ID=$RECEIPT_FILE_ID"
+TRANSFER_ID=6ecde64e-b492-48e5-b459-dc7dde02e248
+RECEIPT_FILE_ID=a27117c8-56fa-4add-a2dc-25519517cf67
+
+=== B2_B4_wallet STEP 03 - B2. Balances moved by exactly 25.00; ledger has one DEBIT and one CREDIT === 2026-12-20 16:23:26 +0500
+$ curl -s $API/accounts | python -c "import sys,json; [print(a[\"owner_name\"].ljust(30), a[\"balance\"].rjust(9), a[\"account_id\"]) for a in json.load(sys.stdin)]" | grep -E "^(Almazuly|Dias)-"
+Almazuly-CWFB-S23068801-RUN01     975.00 4cbd1012-7764-4335-ae37-83356a6460ec
+Dias-CWFB-S23068801-RUN01         125.00 b4217d87-e7af-4cbd-a814-e1ed9254bfe7
+$ curl -s $API/ledger/$TRANSFER_ID | json
+[
+    {
+        "entry_id": "52d442ec-89e7-49c8-96b7-2f382ff198ae",
+        "account_id": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+        "direction": "CREDIT",
+        "amount": "25.00"
+    },
+    {
+        "entry_id": "551aed9b-2f8a-45f5-816e-b8efdbfc7a66",
+        "account_id": "4cbd1012-7764-4335-ae37-83356a6460ec",
+        "direction": "DEBIT",
+        "amount": "25.00"
+    }
+]
+
+=== B2_B4_wallet STEP 04 - B2. Receipt: PENDING -> UPLOADED -> BACKED_UP, transfer RECEIPT_READY === 2026-12-20 16:23:29 +0500
+$ for i in $(seq 1 30); do curl -s $API/transfers/$TRANSFER_ID | grep -q "\"status\":\"BACKED_UP\"" && break; sleep 1; done; curl -s $API/transfers/$TRANSFER_ID | json
+{
+    "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248",
+    "run_id": "CWFB-S23068801-RUN01",
+    "idempotency_key": "pay-CWFB-S23068801-RUN01-002",
+    "from_account": "4cbd1012-7764-4335-ae37-83356a6460ec",
+    "to_account": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+    "amount": "25.00",
+    "status": "RECEIPT_READY",
+    "receipt": {
+        "file_id": "a27117c8-56fa-4add-a2dc-25519517cf67",
+        "run_id": "CWFB-S23068801-RUN01",
+        "owner_name": "wallet-service",
+        "original_name": "receipt-6ecde64e-b492-48e5-b459-dc7dde02e248.json",
+        "file_kind": "RECEIPT",
+        "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248",
+        "sha256": "7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff04170b6dc6d2a83f",
+        "size_bytes": 499,
+        "status": "BACKED_UP"
+    }
+}
+$ docker compose logs backup-worker-1 backup-worker-2 | grep -E "$TRANSFER_ID|$RECEIPT_FILE_ID" | cut -c1-170
+backup-worker-1-1  | 2026-12-20 11:22:30,915 INFO receipt generated transfer=6ecde64e-b492-48e5-b459-dc7dde02e248 sha256=7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff0
+backup-worker-2-1  | 2026-12-20 11:22:30,896 INFO receipt generated transfer=6ecde64e-b492-48e5-b459-dc7dde02e248 sha256=7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff0
+backup-worker-2-1  | 2026-12-20 11:22:31,275 INFO backup verified file=a27117c8-56fa-4add-a2dc-25519517cf67 attempts=1
+
+=== B2_B4_wallet STEP 05 - B3. Repeat the SAME request: HTTP 200, same transfer_id, no second debit === 2026-12-20 16:24:35 +0500
+$ curl -s -o "$RESPF" -w "HTTP %{http_code}\n" -X POST $API/transfers -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: $PAYMENT_KEY" -H "Content-Type: application/json" -d "{\"from_account\":\"$SENDER_ID\",\"to_account\":\"$RECEIVER_ID\",\"amount\":\"25.00\"}"; cat "$RESPF" | jget "\"transfer_id: \" + d[\"transfer_id\"] + \"   status: \" + d[\"status\"]"; echo "first     : $TRANSFER_ID"
+HTTP 200
+transfer_id: 6ecde64e-b492-48e5-b459-dc7dde02e248   status: RECEIPT_READY
+first     : 6ecde64e-b492-48e5-b459-dc7dde02e248
+$ curl -s $API/accounts | python -c "import sys,json; [print(a[\"owner_name\"].ljust(30), a[\"balance\"].rjust(9), a[\"account_id\"]) for a in json.load(sys.stdin)]" | grep -E "^(Almazuly|Dias)-"
+Almazuly-CWFB-S23068801-RUN01     975.00 4cbd1012-7764-4335-ae37-83356a6460ec
+Dias-CWFB-S23068801-RUN01         125.00 b4217d87-e7af-4cbd-a814-e1ed9254bfe7
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT count(*) AS transfers_with_key FROM transfers WHERE run_id='$RUN_ID' AND idempotency_key='$PAYMENT_KEY';"
+ transfers_with_key 
+--------------------
+                  1
+(1 row)
+
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT direction,amount FROM ledger_entries WHERE transfer_id='$TRANSFER_ID' ORDER BY direction;"
+ direction | amount 
+-----------+--------
+ CREDIT    |  25.00
+ DEBIT     |  25.00
+(2 rows)
+
+=== B2_B4_wallet STEP 06 - B3. Race for the last 100 credits: two different keys, 80.00 each, concurrently === 2026-12-20 16:22:44 +0500
+$ P=$(curl -s -X POST $API/accounts -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d "{\"owner_name\":\"Poor4-$RUN_ID\",\"initial_balance\":\"100.00\"}" | jget "d[\"account_id\"]"); R1=$(curl -s -X POST $API/accounts -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d "{\"owner_name\":\"Receiver7-$RUN_ID\",\"initial_balance\":\"0.00\"}" | jget "d[\"account_id\"]"); R2=$(curl -s -X POST $API/accounts -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" -d "{\"owner_name\":\"Receiver8-$RUN_ID\",\"initial_balance\":\"0.00\"}" | jget "d[\"account_id\"]"); echo "poor=$P"; echo "receiver1=$R1"; echo "receiver2=$R2"
+poor=c78d6c91-b4a1-46d5-bd0a-3918f4a8ca55
+receiver1=d1bdbff2-9b2e-4db5-b928-c9a84d74eba7
+receiver2=f9ed77d0-7eeb-4310-8b8b-7b3a085c502e
+$ race() { curl -s -w "  -> HTTP %{http_code}  (sent $(date +%T.%N | cut -c1-12))\n" -X POST $API/transfers -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: race4-$1-$RUN_ID" -H "Content-Type: application/json" -d "{\"from_account\":\"$P\",\"to_account\":\"$2\",\"amount\":\"80.00\"}" > "$SYNC/race-$1.txt"; }; echo "start $(date +%T.%N | cut -c1-12)"; race A $R1 & a=$!; race B $R2 & b=$!; wait $a $b; for k in A B; do f="$SYNC/race-$k.txt"; echo "request $k: $(grep -o "\-> HTTP.*" "$f")   $(grep -o "\"transfer_id\":\"[^\"]*\"\|\"detail\":\"[^\"]*\"" "$f" | head -1)"; cp "$f" "$SHOTDIR/race4_request_$k.txt"; done
+start 16:22:45.217
+request A: -> HTTP 201  (sent 16:22:45.278)   "transfer_id":"756207d6-c055-462a-97f7-fbf2b8276849"
+request B: -> HTTP 409  (sent 16:22:45.290)   "detail":"Insufficient balance"
+
+=== B2_B4_wallet STEP 07 - B3. Result: Poor4 has 20.00 (not -60.00), exactly one transfer posted === 2026-12-20 16:22:47 +0500
+$ curl -s $API/accounts | python -c "import sys,json; [print(a[\"owner_name\"].ljust(38), a[\"balance\"].rjust(9)) for a in json.load(sys.stdin)]"
+Alice-CWFB-S23068801-RUN01                975.00
+Almazuly-CWFB-S23068801-RUN01             975.00
+Bob-CWFB-S23068801-RUN01                  125.00
+Dias-CWFB-S23068801-RUN01                 125.00
+Poor-CWFB-S23068801-RUN01                  20.00
+Poor2-CWFB-S23068801-RUN01                 20.00
+Poor3-CWFB-S23068801-RUN01                 20.00
+Poor4-CWFB-S23068801-RUN01                 20.00
+Receiver1-CWFB-S23068801-RUN01             80.00
+Receiver2-CWFB-S23068801-RUN01              0.00
+Receiver3-CWFB-S23068801-RUN01             80.00
+Receiver4-CWFB-S23068801-RUN01              0.00
+Receiver5-CWFB-S23068801-RUN01             80.00
+Receiver6-CWFB-S23068801-RUN01              0.00
+Receiver7-CWFB-S23068801-RUN01             80.00
+Receiver8-CWFB-S23068801-RUN01              0.00
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT idempotency_key,amount,status FROM transfers WHERE from_account='$P';"
+       idempotency_key        | amount |    status     
+------------------------------+--------+---------------
+ race4-A-CWFB-S23068801-RUN01 |  80.00 | RECEIPT_READY
+(1 row)
+
+# Row locks: SELECT ... FOR UPDATE on both accounts, in a fixed (account_id) order; the loser re-reads 20.00 < 80.00 -> 409.
+
+=== B2_B4_wallet STEP 08 - B4. Receipt in the catalogue, original and backup copies, hashes match === 2026-12-20 16:22:51 +0500
+$ curl -s $API/files/$RECEIPT_FILE_ID | json
+{
+    "file": {
+        "file_id": "a27117c8-56fa-4add-a2dc-25519517cf67",
+        "run_id": "CWFB-S23068801-RUN01",
+        "owner_name": "wallet-service",
+        "original_name": "receipt-6ecde64e-b492-48e5-b459-dc7dde02e248.json",
+        "file_kind": "RECEIPT",
+        "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248",
+        "sha256": "7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff04170b6dc6d2a83f",
+        "size_bytes": 499,
+        "status": "BACKED_UP"
+    },
+    "backup_job": {
+        "status": "VERIFIED",
+        "worker_id": "worker-2",
+        "attempts": 1,
+        "last_error": null
+    }
+}
+$ rm -f receipt-original.json receipt-backup.json; curl -s -L $API/files/$RECEIPT_FILE_ID/download/original -o receipt-original.json; curl -s -L $API/files/$RECEIPT_FILE_ID/download/backup -o receipt-backup.json; sha256sum receipt-original.json receipt-backup.json
+7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff04170b6dc6d2a83f *receipt-original.json
+7b87a76b4ff846c3b1c980a80e40eb293672ce659938bbff04170b6dc6d2a83f *receipt-backup.json
+
+=== B2_B4_wallet STEP 09 - B4. Receipt JSON: RUN_ID, transfer, sender, receiver, amount, two ledger entries === 2026-12-20 16:22:54 +0500
+$ cat receipt-original.json; echo
+{
+  "amount": "25.00",
+  "from_account": "4cbd1012-7764-4335-ae37-83356a6460ec",
+  "ledger": [
+    {
+      "account_id": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+      "amount": "25.00",
+      "direction": "CREDIT"
+    },
+    {
+      "account_id": "4cbd1012-7764-4335-ae37-83356a6460ec",
+      "amount": "25.00",
+      "direction": "DEBIT"
+    }
+  ],
+  "run_id": "CWFB-S23068801-RUN01",
+  "to_account": "b4217d87-e7af-4cbd-a814-e1ed9254bfe7",
+  "transfer_id": "6ecde64e-b492-48e5-b459-dc7dde02e248"
+}
+$ aws s3 ls "s3://$S3_BUCKET/originals/$RUN_ID/receipts/$TRANSFER_ID.json" --endpoint-url $EP; aws s3 ls "s3://$S3_BUCKET/backups/$RUN_ID/$RECEIPT_FILE_ID/" --recursive --endpoint-url $EP
+2026-12-20 16:22:30        499 6ecde64e-b492-48e5-b459-dc7dde02e248.json
+2026-12-20 16:22:31        499 backups/CWFB-S23068801-RUN01/a27117c8-56fa-4add-a2dc-25519517cf67/receipt-6ecde64e-b492-48e5-b459-dc7dde02e248.json
+# Deterministic: key = originals/<RUN_ID>/receipts/<transfer_id>.json, JSON with sort_keys -> a retry rewrites identical bytes.
+
+# Step 05 before the fix (reference code returned 201 on the replay):
+=== B2_B4_wallet STEP 05 - B3. Repeat the SAME request: same transfer_id, no second debit === 2026-12-20 16:23:33 +0500
+$ curl -s -o "$RESPF" -w "HTTP %{http_code}\n" -X POST $API/transfers -H "X-Admin-Token: $ADMIN_TOKEN" -H "Idempotency-Key: $PAYMENT_KEY" -H "Content-Type: application/json" -d "{\"from_account\":\"$SENDER_ID\",\"to_account\":\"$RECEIVER_ID\",\"amount\":\"25.00\"}"; cat "$RESPF" | jget "\"transfer_id: \" + d[\"transfer_id\"] + \"   status: \" + d[\"status\"]"; echo "first     : $TRANSFER_ID"
+HTTP 201
+transfer_id: 6ecde64e-b492-48e5-b459-dc7dde02e248   status: RECEIPT_READY
+first     : 6ecde64e-b492-48e5-b459-dc7dde02e248
+$ curl -s $API/accounts | python -c "import sys,json; [print(a[\"owner_name\"].ljust(30), a[\"balance\"].rjust(9), a[\"account_id\"]) for a in json.load(sys.stdin)]" | grep -E "^(Almazuly|Dias)-"
+Almazuly-CWFB-S23068801-RUN01     975.00 4cbd1012-7764-4335-ae37-83356a6460ec
+Dias-CWFB-S23068801-RUN01         125.00 b4217d87-e7af-4cbd-a814-e1ed9254bfe7
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT count(*) AS transfers_with_key FROM transfers WHERE run_id='$RUN_ID' AND idempotency_key='$PAYMENT_KEY';"
+ transfers_with_key 
+--------------------
+                  1
+(1 row)
+
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT direction,amount FROM ledger_entries WHERE transfer_id='$TRANSFER_ID' ORDER BY direction;"
+ direction | amount 
+-----------+--------
+ CREDIT    |  25.00
+ DEBIT     |  25.00
+(2 rows)
+

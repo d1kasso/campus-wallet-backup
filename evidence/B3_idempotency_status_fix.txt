@@ -1,0 +1,20 @@
+B3 finding - idempotent replay returned 201 instead of 200 (2026-12-20, RUN_ID CWFB-S23068801-RUN01)
+
+Before the fix (reference app/main.py, three-node cluster):
+  repeat of POST /transfers with Idempotency-Key pay-CWFB-S23068801-RUN01-002 -> HTTP 201, same transfer_id
+  docker compose exec -T api pytest -q tests/test_integration.py
+    tests/test_integration.py:54: AssertionError
+    E       assert (201 == 201 and 201 == 200)
+    FAILED tests/test_integration.py::test_wallet_transfer_and_idempotency
+    1 failed, 5 passed, 2 warnings in 5.11s
+
+Cause: the route is declared with status_code=201, so FastAPI sent 201 for every
+response, including the replay branch that creates nothing.
+
+Fix: the handler takes `response: Response` and sets response.status_code = 200 in both
+replay branches (key found up front, and key inserted concurrently -> UniqueViolation).
+
+After the fix (images rebuilt):
+  repeat -> HTTP 200, transfer_id 6ecde64e-b492-48e5-b459-dc7dde02e248 (same as the first)
+  docker compose exec -T api pytest -q tests/test_integration.py
+    6 passed, 2 warnings in 7.21s
