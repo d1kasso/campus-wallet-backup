@@ -86,6 +86,11 @@ delete only the original → `head-object` fails → restore → `sha256sum` + `
 `RESTORE TEST PASSED`. The raw output is saved to `evidence/demo_<timestamp>.txt`.
 The individual commands are in the lab tutorial (A3, A4).
 
+Step-by-step screenshots of a full re-run (A1–A5, real Git Bash window, 20 Dec 2026) are in
+`evidence/screenshots/endterm/` (raw text: `tour_log.txt`) and, with captions, in
+`report/Endterm_Screenshots_Appendix_S23068801.pdf`; `report/Endterm_Report_with_Screenshots_S23068801.pdf`
+is the endterm report followed by that appendix.
+
 ## Endterm test (A5)
 
 ```bash

@@ -1,0 +1,234 @@
+
+=== STEP 01 - Project, Git tag, RUN_ID and tool versions ===
+$ git log --oneline -5
+5b97b80 Keep personal project guide out of the repository
+daea408 Add author name (Almazuly Dias) to report, slides and README
+0fcf905 Add endterm report (2 pages) and 5 slides, with PDF exports
+ae2861e README: document the YugabyteDB volume-ownership fix
+70794d5 Add endterm evidence: demo run, A5 pytest output, secret check
+$ git tag
+endterm
+endterm-pre-defense
+$ grep "^RUN_ID" .env
+RUN_ID=CWFB-S23068801-RUN01
+$ docker --version; docker compose version; aws --version
+Docker version 29.3.1, build c2be9cc
+Docker Compose version v5.1.1
+aws-cli/2.34.25 Python/3.14.3 Windows/10 exe/AMD64
+
+=== STEP 02 - A2. Start MinIO + one YugabyteDB node, build API + backup worker ===
+$ docker compose up -d minio yb1
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-yb-volume-init-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Started 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+$ docker compose build -q api backup-worker-1
+ Image campus-wallet-backup-backup-worker-1 Building 
+ Image campus-wallet-backup-api Building 
+ Image campus-wallet-backup-api Built 
+ Image campus-wallet-backup-backup-worker-1 Built 
+$ docker compose up -d api backup-worker-1
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-api-1 Recreate 
+ Container campus-wallet-backup-api-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-yb-volume-init-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Started 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+ Container campus-wallet-backup-api-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+ Container campus-wallet-backup-api-1 Started 
+
+=== STEP 03 - A2. All endterm services running, API health shows RUN_ID ===
+$ docker compose ps --format "table {{.Service}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
+SERVICE           IMAGE                                           STATUS                            PORTS
+api               campus-wallet-backup-api                        Up 2 seconds (health: starting)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+backup-worker-1   campus-wallet-backup-backup-worker-1            Up 2 seconds                      8000/tcp
+minio             coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   Up 4 minutes                      0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp
+yb1               yugabytedb/yugabyte:2026.1.3.2-b1               Up 4 minutes                      0.0.0.0:5433->5433/tcp, [::]:5433->5433/tcp, 0.0.0.0:15433->15433/tcp, [::]:15433->15433/tcp
+$ curl -s http://localhost:8000/health; echo
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}
+
+=== STEP 04 - A1. Private MinIO bucket with versioning (anonymous access denied) ===
+$ aws s3 ls --endpoint-url $EP
+2026-12-06 21:17:57 cwfb-s23068801-files
+$ aws s3api get-bucket-versioning --bucket "$S3_BUCKET" --endpoint-url $EP
+{
+    "Status": "Enabled"
+}
+$ curl -s -o /dev/null -w "anonymous GET -> HTTP %{http_code}\n" "http://localhost:9000/$S3_BUCKET/"
+anonymous GET -> HTTP 403
+
+=== STEP 05 - A3. Upload sample.txt (worker stopped, so the job stays PENDING) ===
+$ docker compose stop backup-worker-1
+ Container campus-wallet-backup-backup-worker-1-1 Stopping 
+ Container campus-wallet-backup-backup-worker-1-1 Stopped 
+$ rm -f backup-copy.txt restored-copy.txt; printf "Campus recovery evidence for %s\n" "$RUN_ID" > sample.txt; cat sample.txt
+Campus recovery evidence for CWFB-S23068801-RUN01
+$ RESP=$(curl -s -X POST "http://localhost:8000/files?owner_name=student-S23068801" -H "X-Admin-Token: $ADMIN_TOKEN" -F "file=@sample.txt"); echo "$RESP" | python -m json.tool
+{
+    "file_id": "19980896-e1e0-43ea-8cf2-8ef45da3638b",
+    "sha256": "b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96",
+    "status": "UPLOADED",
+    "run_id": "CWFB-S23068801-RUN01"
+}
+$ export FILE_ID=$(echo "$RESP" | python -c "import sys,json; print(json.load(sys.stdin)[\"file_id\"])"); echo "FILE_ID=$FILE_ID"
+FILE_ID=19980896-e1e0-43ea-8cf2-8ef45da3638b
+
+=== STEP 06 - A3. Catalogue: status UPLOADED, backup job PENDING ===
+$ curl -s "http://localhost:8000/files/$FILE_ID" | python -m json.tool
+{
+    "file": {
+        "file_id": "19980896-e1e0-43ea-8cf2-8ef45da3638b",
+        "run_id": "CWFB-S23068801-RUN01",
+        "owner_name": "student-S23068801",
+        "original_name": "sample.txt",
+        "file_kind": "UPLOAD",
+        "transfer_id": null,
+        "sha256": "b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96",
+        "size_bytes": 50,
+        "status": "UPLOADED"
+    },
+    "backup_job": {
+        "status": "PENDING",
+        "worker_id": null,
+        "attempts": 0,
+        "last_error": null
+    }
+}
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT status,worker_id,attempts,lease_until FROM backup_jobs WHERE file_id='$FILE_ID';"
+ status  | worker_id | attempts | lease_until 
+---------+-----------+----------+-------------
+ PENDING |           |        0 | 
+(1 row)
+
+
+=== STEP 07 - A3. Start the worker: claim -> copy -> verify SHA-256 -> VERIFIED ===
+$ docker compose start backup-worker-1
+ Container campus-wallet-backup-yb-volume-init-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Started 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+$ for i in $(seq 1 30); do curl -s "http://localhost:8000/files/$FILE_ID" | grep -q BACKED_UP && break; sleep 1; done; curl -s "http://localhost:8000/files/$FILE_ID" | python -m json.tool
+{
+    "file": {
+        "file_id": "19980896-e1e0-43ea-8cf2-8ef45da3638b",
+        "run_id": "CWFB-S23068801-RUN01",
+        "owner_name": "student-S23068801",
+        "original_name": "sample.txt",
+        "file_kind": "UPLOAD",
+        "transfer_id": null,
+        "sha256": "b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96",
+        "size_bytes": 50,
+        "status": "BACKED_UP"
+    },
+    "backup_job": {
+        "status": "VERIFIED",
+        "worker_id": "worker-1",
+        "attempts": 1,
+        "last_error": null
+    }
+}
+$ docker compose logs --tail=4 backup-worker-1
+backup-worker-1-1  | 2026-12-20 10:26:43,488 INFO starting worker=worker-1 run=CWFB-S23068801-RUN01
+backup-worker-1-1  | 2026-12-20 10:27:03,124 INFO starting worker=worker-1 run=CWFB-S23068801-RUN01
+backup-worker-1-1  | 2026-12-20 10:27:03,451 INFO backup verified file=19980896-e1e0-43ea-8cf2-8ef45da3638b attempts=1
+
+=== STEP 08 - A3. Invalid requests fail clearly (401 / 422 / 404) ===
+$ curl -s -w "  -> HTTP %{http_code}\n" -X POST http://localhost:8000/files -F "file=@sample.txt"
+{"detail":"Valid X-Admin-Token is required"}  -> HTTP 401
+$ : > empty.txt; curl -s -w "  -> HTTP %{http_code}\n" -X POST http://localhost:8000/files -H "X-Admin-Token: $ADMIN_TOKEN" -F "file=@empty.txt"; rm -f empty.txt
+{"detail":"Empty files are not allowed"}  -> HTTP 422
+$ curl -s -w "  -> HTTP %{http_code}\n" http://localhost:8000/files/00000000-0000-0000-0000-000000000000
+{"detail":"File not found"}  -> HTTP 404
+$ curl -s -w "  -> HTTP %{http_code}\n" http://localhost:8000/files/not-a-uuid
+{"detail":[{"type":"uuid_parsing","loc":["path","file_id"],"msg":"Input should be a valid UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `n` at 1","input":"not-a-uuid","ctx":{"error":"invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `n` at 1"}}]}  -> HTTP 422
+
+=== STEP 09 - A3. Independent S3 check: original and backup objects, hashes match ===
+$ aws s3 ls "s3://$S3_BUCKET/originals/$RUN_ID/$FILE_ID/" --recursive --endpoint-url $EP
+2026-12-20 15:26:55         50 originals/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt
+$ aws s3 ls "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/" --recursive --endpoint-url $EP
+2026-12-20 15:27:03         50 backups/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt
+$ aws s3 cp "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/sample.txt" backup-copy.txt --endpoint-url $EP --only-show-errors
+$ sha256sum sample.txt backup-copy.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *sample.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *backup-copy.txt
+
+=== STEP 10 - A4. Simulate loss: delete ONLY the original object ===
+$ export ORIGINAL_KEY="originals/$RUN_ID/$FILE_ID/sample.txt"; echo "$ORIGINAL_KEY"
+originals/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt
+$ docker compose exec -T api python scripts/simulate_loss.py "$ORIGINAL_KEY"
+Deleted original object for the recovery exercise: originals/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt
+$ aws s3api head-object --bucket "$S3_BUCKET" --key "$ORIGINAL_KEY" --endpoint-url $EP || echo "-> original is gone"
+
+aws: [ERROR]: An error occurred (404) when calling the HeadObject operation: Not Found
+-> original is gone
+$ aws s3 ls "s3://$S3_BUCKET/backups/$RUN_ID/$FILE_ID/" --recursive --endpoint-url $EP
+2026-12-20 15:27:03         50 backups/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt
+
+=== STEP 11 - A4. Restore from the verified backup and compare hashes ===
+$ curl -s -X POST "http://localhost:8000/files/$FILE_ID/restore" -H "X-Admin-Token: $ADMIN_TOKEN" | python -m json.tool
+{
+    "file_id": "19980896-e1e0-43ea-8cf2-8ef45da3638b",
+    "status": "RESTORED",
+    "restored_key": "restored/CWFB-S23068801-RUN01/19980896-e1e0-43ea-8cf2-8ef45da3638b/sample.txt",
+    "sha256": "b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96"
+}
+$ curl -s -L "http://localhost:8000/files/$FILE_ID/download/restored" -o restored-copy.txt
+$ curl -s "http://localhost:8000/files/$FILE_ID" | python -m json.tool | grep -E "\"(file_id|status|sha256)\""
+        "file_id": "19980896-e1e0-43ea-8cf2-8ef45da3638b",
+        "sha256": "b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96",
+        "status": "RESTORED"
+        "status": "VERIFIED",
+$ sha256sum sample.txt backup-copy.txt restored-copy.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *sample.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *backup-copy.txt
+b3d31616c954b9fe62e07779e6c180cd19e16b3a539b902877139996b1380c96 *restored-copy.txt
+$ cmp sample.txt restored-copy.txt && echo "RESTORE TEST PASSED"
+RESTORE TEST PASSED
+
+=== STEP 12 - A5. File integration test inside the API container ===
+$ docker compose exec -T api pytest -q tests/test_integration.py::test_upload_backup_loss_and_restore
+.                                                                        [100%]
+=============================== warnings summary ===============================
+tests/test_integration.py::test_upload_backup_loss_and_restore
+tests/test_integration.py::test_upload_backup_loss_and_restore
+  /usr/local/lib/python3.12/site-packages/botocore/auth.py:422: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    datetime_now = datetime.datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 2 warnings in 1.70s
+
+=== STEP 13 - Security: .env ignored, no secrets in Git, objects not public ===
+$ git check-ignore -v .env
+.gitignore:1:.env	.env
+$ git ls-files | grep -x ".env" || echo ".env is NOT tracked by Git"
+.env is NOT tracked by Git
+$ git grep -q -F "$ADMIN_TOKEN" && echo "LEAK" || echo "ADMIN_TOKEN not found in tracked files"
+ADMIN_TOKEN not found in tracked files
+$ git grep -q -F "$AWS_SECRET_ACCESS_KEY" && echo "LEAK" || echo "MinIO secret not found in tracked files"
+MinIO secret not found in tracked files
+$ curl -s -o /dev/null -w "anonymous GET of the backup object -> HTTP %{http_code}\n" "http://localhost:9000/$S3_BUCKET/backups/$RUN_ID/$FILE_ID/sample.txt"
+anonymous GET of the backup object -> HTTP 403
+
+=== STEP 14 - Resources used by the endterm stack ===
+$ docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"
+NAME                                     CPU %     MEM USAGE / LIMIT
+campus-wallet-backup-api-1               0.11%     63.9MiB / 7.682GiB
+campus-wallet-backup-backup-worker-1-1   0.12%     46.11MiB / 7.682GiB
+campus-wallet-backup-yb1-1               11.37%    522.5MiB / 7.682GiB
+campus-wallet-backup-minio-1             0.00%     72.95MiB / 7.682GiB
+$ docker system df
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          14        13        5.815GB   5.223GB (89%)
+Containers      41        22        4.78MB    446.5kB (9%)
+Local Volumes   8         8         694.8MB   0B (0%)
+Build Cache     23        0         578.3MB   289.1MB
