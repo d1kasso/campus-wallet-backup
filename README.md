@@ -163,8 +163,13 @@ and `evidence/run_manifest.txt`.
   `test_wallet_transfer_and_idempotency` failed (1 failed, 5 passed). The handler now sets 200 in both
   replay paths (key found up front; key inserted by a concurrent request). Result: 6 passed
   (`evidence/B3_idempotency_status_fix.txt`).
-- `.env.example` lists all three SQL endpoints in `DATABASE_URL` (B1), and `DEPLOYMENT.md` documents the
-  full local deployment (B8).
+- `.env.example` lists all three SQL endpoints in `DATABASE_URL` (B1) **with `connect_timeout=5`**:
+  in B6 a hung (not dead) yb1 made the driver wait forever instead of trying yb2/yb3.
+- **Bug fix — yb1 master addresses (B6).** yb1 starts without `--join`, so after a restart yugabyted gave
+  its tablet server only `yb1:7100`; with the master leader on another node it never registered.
+  The yb1 command now passes `tserver_master_addrs={yb1:7100,yb2:7100,yb3:7100}`
+  (`evidence/B6_incident_notes.txt`).
+- `DEPLOYMENT.md` documents the full local deployment from the `final-release` tag (B8).
 
 ## Security and integrity rules
 

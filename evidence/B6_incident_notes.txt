@@ -23,6 +23,10 @@ B6 incident log - recovery after the two-node failure (2026-12-20, UTC+05:00, RU
 16:52:22  Fix 3 (operations): yb-admin master_leader_stepdown <yb1 master uuid> -> yb1 master LEADER.
 16:52:39  yb1 YSQL answers; all three tablet servers ALIVE; health 200 in 0.03 s.
 
+Permanent fix (16:55, commit "Give yb1's tablet server all three master addresses"): the yb1 command in
+docker-compose.yml passes tserver_master_addrs={yb1:7100,yb2:7100,yb3:7100}. Re-test: master leader moved
+to yb2, yb1 recreated -> yb1 YSQL up in 7 s, all tablet servers ALIVE.
+
 Lessons: (1) failover in the driver needs a connect timeout; (2) restarting the bootstrap node of
 a yugabyted cluster may need the master leader moved to it; (3) wallet totals were unchanged
 (see 07_after_recovery.png and B7).
