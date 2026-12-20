@@ -1,0 +1,5 @@
+accounts=25  total_balance=5780.00
+transfers=317
+ledger_entries=634
+files=336  backed_up_or_restored=336
+minio objects: 672
