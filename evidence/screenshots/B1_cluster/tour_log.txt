@@ -1,0 +1,130 @@
+
+=== B1_cluster STEP 01 - B1. Before: endterm topology, one YugabyteDB node === 2026-12-20 15:54:34 +0500
+$ git log --oneline -1
+58a0151 Add captioned screenshots appendix and report+appendix PDF
+$ docker compose ps --format "table {{.Service}}\t{{.Status}}"
+SERVICE           STATUS
+api               Up 27 minutes (healthy)
+backup-worker-1   Up 27 minutes
+minio             Up 32 minutes
+yb1               Up 32 minutes
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c 'SELECT host,port,node_type,cloud,region,zone FROM yb_servers() ORDER BY host;'
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(1 row)
+
+
+=== B1_cluster STEP 02 - B1. Start yb2 and yb3 (cluster profile); they join yb1 === 2026-12-20 15:54:38 +0500
+$ docker compose --profile cluster up -d yb2 yb3
+ Container campus-wallet-backup-yb3-1 Creating 
+ Container campus-wallet-backup-yb2-1 Creating 
+ Container campus-wallet-backup-yb3-1 Created 
+ Container campus-wallet-backup-yb2-1 Created 
+ Container campus-wallet-backup-yb-volume-init-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Started 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+ Container campus-wallet-backup-yb3-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+ Container campus-wallet-backup-yb2-1 Starting 
+ Container campus-wallet-backup-yb3-1 Started 
+ Container campus-wallet-backup-yb2-1 Started 
+$ for i in $(seq 1 60); do c=$(docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -tAc "SELECT count(*) FROM yb_servers();" 2>/dev/null); [ "$c" = 3 ] && break; sleep 3; done; echo "nodes in cluster: $c (waited ~$((i*3)) s)"
+nodes in cluster: 3 (waited ~9 s)
+
+
+=== B1_cluster STEP 03 - B1. Cluster membership: three nodes, replication factor 3 === 2026-12-20 16:06:27 +0500
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c 'SELECT host,port,node_type,cloud,region,zone FROM yb_servers() ORDER BY host;'
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb2  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(3 rows)
+
+$ docker compose exec -T yb1 bin/yb-admin -master_addresses yb1:7100,yb2:7100,yb3:7100 list_all_masters
+Master UUID                      	RPC Host/Port        	State    	Role 	Broadcast Host/Port 
+ed92df39ef0849c4aa0cfa45939069a0 	yb1:7100             	ALIVE    	LEADER 	yb1:7100            
+caf358a4891645b2b84990dfb978766a 	yb3:7100             	ALIVE    	FOLLOWER 	yb3:7100            
+9dddaee7e1ac4d00ba64543a2c251d70 	yb2:7100             	ALIVE    	FOLLOWER 	yb2:7100            
+$ docker compose exec -T yb1 bin/yb-admin -master_addresses yb1:7100,yb2:7100,yb3:7100 list_all_tablet_servers | cut -c1-110
+Tablet Server UUID               RPC Host/Port Heartbeat delay Status   Reads/s  Writes/s Uptime   SST total s
+97e282f03fea4ee085272102b0794a11 yb1:9100 0.24s           ALIVE    2.00     0.00     2669     1.93 MB         
+7507992f65f34dc585bcd4abc99043ad yb2:9100 0.24s           ALIVE    0.00     0.20     702      1.86 MB         
+0bb5721041b647a7a6bc236780e02968 yb3:9100 0.24s           ALIVE    0.00     0.00     706      1.93 MB         
+$ docker compose exec -T yb1 bin/yb-admin -master_addresses yb1:7100,yb2:7100,yb3:7100 get_universe_config | python -c "import sys,json; r=json.load(sys.stdin)['replicationInfo']['liveReplicas']; print('replication factor (numReplicas):', r['numReplicas'])"
+replication factor (numReplicas): 3
+
+=== B1_cluster STEP 04 - B1. Raft leadership is per tablet: leaders of the wallet tables === 2026-12-20 16:06:33 +0500
+# Each table is split into tablets; every tablet is a Raft group with its own leader.
+$ for t in accounts transfers ledger_entries files backup_jobs; do docker compose exec -T yb1 bin/yb-admin -master_addresses yb1:7100,yb2:7100,yb3:7100 list_tablets ysql.yugabyte $t 0 include_followers | tail -n +2 | awk -v t=$t "{printf \"%-15s tablet %s  LEADER %-9s  followers %s\\n\", t, substr(\$1,1,8), \$(NF-2), \$NF}"; done
+
+=== B1_cluster STEP 04 - B1. Raft leadership is per tablet: leaders of the wallet tables === 2026-12-20 16:06:33 +0500
+# Each table is split into tablets; every tablet is a Raft group with its own leader.
+$ for t in accounts transfers ledger_entries files backup_jobs; do docker compose exec -T yb1 bin/yb-admin -master_addresses yb1:7100,yb2:7100,yb3:7100 list_tablets ysql.yugabyte $t 0 include_followers | tail -n +2 | awk -v t=$t "{printf \"%-15s tablet %s  LEADER %-9s  followers %s\\n\", t, substr(\$1,1,8), \$(NF-2), \$NF}"; done
+accounts        tablet 091b9eb1  LEADER yb1:9100   followers yb3:9100,yb2:9100
+transfers       tablet bfface6d  LEADER yb3:9100   followers yb2:9100,yb1:9100
+ledger_entries  tablet 0f390e4f  LEADER yb3:9100   followers yb2:9100,yb1:9100
+files           tablet 9e434aff  LEADER yb1:9100   followers yb3:9100,yb2:9100
+backup_jobs     tablet 983129c2  LEADER yb1:9100   followers yb3:9100,yb2:9100
+
+=== B1_cluster STEP 05 - B1. Multi-host DATABASE_URL so the driver can fail over to another SQL node === 2026-12-20 16:06:37 +0500
+$ grep "^DATABASE_URL" .env
+DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any
+$ docker compose --profile cluster build -q api backup-worker-1 backup-worker-2
+ Image campus-wallet-backup-api Building 
+ Image campus-wallet-backup-backup-worker-1 Building 
+ Image campus-wallet-backup-backup-worker-2 Building 
+ Image campus-wallet-backup-api Built 
+ Image campus-wallet-backup-backup-worker-1 Built 
+ Image campus-wallet-backup-backup-worker-2 Built 
+$ docker compose --profile cluster up -d api backup-worker-1 backup-worker-2
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-api-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-api-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-yb-volume-init-1 Starting 
+ Container campus-wallet-backup-yb-volume-init-1 Started 
+ Container campus-wallet-backup-yb-volume-init-1 Waiting 
+ Container campus-wallet-backup-yb-volume-init-1 Exited 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-api-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+ Container campus-wallet-backup-api-1 Started 
+
+=== B1_cluster STEP 06 - B1. Final topology: 3 DB nodes, MinIO, API, 2 workers; health OK === 2026-12-20 16:06:46 +0500
+$ docker compose --profile cluster ps --format "table {{.Service}}\t{{.Image}}\t{{.Status}}"
+SERVICE           IMAGE                                           STATUS
+api               campus-wallet-backup-api                        Up 2 seconds (health: starting)
+backup-worker-1   campus-wallet-backup-backup-worker-1            Up 2 seconds
+backup-worker-2   campus-wallet-backup-backup-worker-2            Up 2 seconds
+minio             coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   Up 44 minutes
+yb1               yugabytedb/yugabyte:2026.1.3.2-b1               Up 44 minutes
+yb2               yugabytedb/yugabyte:2026.1.3.2-b1               Up 12 minutes
+yb3               yugabytedb/yugabyte:2026.1.3.2-b1               Up 12 minutes
+$ for i in $(seq 1 20); do curl -sf http://localhost:8000/health && break; sleep 2; done; echo
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}
+$ docker compose exec -T api python -c "from app.config import settings as s; print(\"api DATABASE_URL:\", s.database_url)"
+api DATABASE_URL: postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any
+$ docker compose logs backup-worker-1 backup-worker-2 | grep starting | tail -2
+backup-worker-1-1  | 2026-12-20 11:06:45,482 INFO starting worker=worker-1 run=CWFB-S23068801-RUN01
+backup-worker-2-1  | 2026-12-20 11:06:45,387 INFO starting worker=worker-2 run=CWFB-S23068801-RUN01
+
+=== B1_cluster STEP 07 - B1. Memory used by the full seven-service stack === 2026-12-20 16:06:51 +0500
+$ docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"
+NAME                                     CPU %     MEM USAGE / LIMIT
+campus-wallet-backup-api-1               0.13%     62.54MiB / 7.682GiB
+campus-wallet-backup-backup-worker-1-1   0.00%     47.94MiB / 7.682GiB
+campus-wallet-backup-backup-worker-2-1   0.00%     47.94MiB / 7.682GiB
+campus-wallet-backup-yb2-1               5.43%     374.8MiB / 7.682GiB
+campus-wallet-backup-yb3-1               5.80%     375.7MiB / 7.682GiB
+campus-wallet-backup-yb1-1               6.24%     602.4MiB / 7.682GiB
+campus-wallet-backup-minio-1             0.03%     73.7MiB / 7.682GiB
