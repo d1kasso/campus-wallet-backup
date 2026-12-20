@@ -1,0 +1,27 @@
+RUN MANIFEST — Campus Wallet, Receipt Backup and Recovery (final project)
+
+Student name / student ID: Almazuly Dias / S23068801
+RUN_ID: CWFB-S23068801-RUN01
+Git repository: https://github.com/d1kasso/campus-wallet-backup
+Final commit hash: 4b30916d1805c06a8f4b4f2eefcd2df1225de915 (tag final-release; deployed from a clean clone of this tag in B8)
+Endterm tag: endterm (also endterm-pre-defense) -> daea408
+Host machine (OS, CPU, RAM): Microsoft Windows 10 Pro 10.0.19045 | Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz (8 threads) | 15.9 GB RAM (Docker Desktop VM limit 7.68 GiB)
+Docker / Docker Compose version: 29.3.1, build c2be9cc / 5.1.1
+YugabyteDB / MinIO images: yugabytedb/yugabyte:2026.1.3.2-b1 (x3) / coollabsio/minio:RELEASE.2025-10-15T17-29-55Z
+MinIO endpoint (local run): http://localhost:9000 (containers: http://minio:9000)
+S3 bucket name (masked): cwfb-****files
+Test start/end time with timezone: 2026-12-20 15:54:34 +05:00  ->  2026-12-20 17:04:43 +05:00  (Asia/Almaty, UTC+05:00)
+Integration test result: 6 passed (tests/test_integration.py, 6.19 s, B7 run at 16:54 inside api container); before the idempotent-replay fix 5 passed / 1 failed (evidence/B3_idempotency_status_fix.txt)
+Worker-recovery test result: PASS - worker-1 killed mid-job (stop -t 0), lease expired after 15 s, worker-2 reclaimed (attempts 2) and VERIFIED; fencing: paused worker-1 resumed after takeover, its completion was ignored (rowcount 0)
+DB-node failure test result: PASS - one node (yb3) down during 300 transfers: 0 errors, Raft leaders moved to yb1; two nodes down: transfer HTTP 500, /health 503, no fake success, outage key created only once on retry; totals 4720.00 before and after. Found and fixed: missing connect_timeout in DATABASE_URL, yb1 tserver master addresses
+Load-test result summary: 50 requests per level, 0 errors: c=1 1.79 rps median 544 ms p95 656 ms; c=5 4.84 rps median 992 ms p95 1190 ms; c=10 5.04 rps median 1797 ms p95 2977 ms; c=5 with one node down (B6, 300 req): 0.78 rps median 6852 ms
+Known limitations: single laptop, all three DB nodes share one host and disk (not real fault domains); MinIO is a single node, no object-store replication; local only, no TLS; one uvicorn process; load test is small (50 requests per level)
+
+Local deployment record (B8):
+Docker Compose project name: campus-wallet-backup (profile cluster; 7 services + one-shot yb-volume-init)
+Deployment smoke-test results (health, transfer, restore): health 200 with RUN_ID; transfer 2.00 -> RECEIPT_READY/BACKED_UP with one DEBIT and one CREDIT; upload -> BACKED_UP/VERIFIED -> original deleted -> RESTORED, sha256 identical
+Redeploy result (data survived the restart): compose down + up: accounts=25 total 5780.00, transfers=317, ledger=634, files=336, MinIO objects=672 before and after - REDEPLOY: DATA SURVIVED
+
+Evidence index: evidence/screenshots/<part>/ (PNG per step + tour_log.txt raw text),
+evidence/screenshots/B6_raft_failures/load_one_node_down.txt, evidence/screenshots/B9_load/load_results_raw.txt,
+evidence/B3_idempotency_status_fix.txt, endterm evidence A1-A5 in evidence/*.txt.
