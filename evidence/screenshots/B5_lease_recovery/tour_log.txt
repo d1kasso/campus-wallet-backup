@@ -1,0 +1,105 @@
+
+=== B5_lease_recovery STEP 01 - B5. Slow the workers down: WORKER_DELAY_SECONDS=10, LEASE_SECONDS=15 === 2026-12-20 16:25:49 +0500
+$ sed -i "s/^WORKER_DELAY_SECONDS=.*/WORKER_DELAY_SECONDS=10/" .env; grep -E "^(WORKER_DELAY_SECONDS|LEASE_SECONDS)" .env; set -a; source .env; set +a
+WORKER_DELAY_SECONDS=10
+LEASE_SECONDS=15
+$ docker compose --profile cluster up -d --force-recreate backup-worker-1 backup-worker-2 2>&1 | grep -E "worker.*(Started|Recreated)"
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+$ for w in backup-worker-1 backup-worker-2; do docker compose exec -T $w python -c "from app.config import settings as s; print(s.worker_id, \"delay=\", s.worker_delay_seconds, \"lease=\", s.lease_seconds)"; done
+worker-1 delay= 10 lease= 15
+worker-2 delay= 10 lease= 15
+
+=== B5_lease_recovery STEP 02 - B5a. worker-1 claims a new backup job (RUNNING, lease 15 s) === 2026-12-20 16:25:57 +0500
+# worker-2 is paused for a moment only so that worker-1 is the one that claims this job.
+$ docker compose stop -t 0 backup-worker-2 2>&1 | tail -1
+ Container campus-wallet-backup-backup-worker-2-1 Stopped 
+$ export FID=$(upload A); echo "FILE_ID=$FID"
+FILE_ID=eb5ea131-a02e-4fa3-b115-4369505153ce
+$ waitfor $FID RUNNING
+now 11:25:59 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+$ docker compose start backup-worker-2 2>&1 | tail -1; docker compose --profile cluster ps --format "{{.Service}}: {{.Status}}" | grep worker
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+backup-worker-1: Up 8 seconds
+backup-worker-2: Up Less than a second
+
+=== B5_lease_recovery STEP 03 - B5a. Kill worker-1 (stop -t 0 = crash) before it finishes; job still RUNNING/worker-1 === 2026-12-20 16:26:03 +0500
+$ docker compose stop -t 0 backup-worker-1 2>&1 | tail -1; date +%T
+ Container campus-wallet-backup-backup-worker-1-1 Stopped 
+16:26:04
+$ jobq $FID
+now 11:26:05 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT job_id,status,worker_id,attempts,lease_until FROM backup_jobs ORDER BY created_at DESC LIMIT 3;"
+                job_id                |  status  | worker_id | attempts |         lease_until         
+--------------------------------------+----------+-----------+----------+-----------------------------
+ c7062827-5c2f-459e-8e99-8fe2d46a7755 | RUNNING  | worker-1  |        1 | 2026-12-20 11:26:14.0353+00
+ 9274f158-fa1c-40c0-b63f-eae742aacb9f | VERIFIED | worker-1  |        1 | 
+ b2a4e6f7-f86e-460f-b1a2-792c18c7732b | VERIFIED | worker-2  |        1 | 
+(3 rows)
+
+
+=== B5_lease_recovery STEP 04 - B5a. Lease expires; worker-2 reclaims the stale job and verifies it === 2026-12-20 16:26:08 +0500
+$ for i in $(seq 1 45); do s=$(jobq $FID); [ "$s" != "$prev" ] && echo "$s"; prev=$s; echo "$s" | grep -q VERIFIED && break; sleep 1; done
+now 11:26:09 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+now 11:26:10 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+now 11:26:12 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+now 11:26:13 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+now 11:26:15 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:14
+now 11:26:16 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:18 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:19 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:21 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:22 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:24 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:25 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:26:31
+now 11:26:27 | VERIFIED | worker=worker-2 | attempts=2 | lease_until=-
+$ docker compose logs --since 2m backup-worker-2 | grep -E "$FID|verified|claim" | cut -c1-150
+backup-worker-2-1  | 2026-12-20 11:26:26,024 INFO backup verified file=eb5ea131-a02e-4fa3-b115-4369505153ce attempts=2
+$ curl -s $API/files/$FID | jget "d[\"file\"][\"status\"], d[\"backup_job\"]"
+BACKED_UP {'status': 'VERIFIED', 'worker_id': 'worker-2', 'attempts': 2, 'last_error': None}
+$ docker compose start backup-worker-1 2>&1 | tail -1
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+
+=== B5_lease_recovery STEP 05 - B5b. Fencing: a paused (not dead) worker-1 wakes up after losing its lease === 2026-12-20 16:26:31 +0500
+$ docker compose stop -t 0 backup-worker-2 2>&1 | tail -1; sleep 3
+ Container campus-wallet-backup-backup-worker-2-1 Stopped 
+$ export FID2=$(upload B); echo "FILE_ID=$FID2"; waitfor $FID2 RUNNING
+FILE_ID=e751bac8-2446-46dc-b33c-e258fdb0d5f1
+now 11:26:38 | RUNNING | worker=worker-1 | attempts=1 | lease_until=11:26:52
+$ docker compose pause backup-worker-1 2>&1 | tail -1; docker compose start backup-worker-2 2>&1 | tail -1; date +%T
+ Container campus-wallet-backup-backup-worker-1-1 Paused 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+16:26:40
+$ waitfor $FID2 worker-2
+now 11:26:56 | RUNNING | worker=worker-2 | attempts=2 | lease_until=11:27:09
+$ docker compose unpause backup-worker-1 2>&1 | tail -1; date +%T
+ Container campus-wallet-backup-backup-worker-1-1 Unpaused 
+16:26:56
+
+=== B5_lease_recovery STEP 06 - B5b. worker-1's late completion is ignored; worker-2's result stands === 2026-12-20 16:26:58 +0500
+$ sleep 14; jobq $FID2
+now 11:27:13 | VERIFIED | worker=worker-2 | attempts=2 | lease_until=-
+$ docker compose logs --since 3m backup-worker-1 | grep -E "ignored|$FID2" | cut -c1-150
+backup-worker-1-1  | 2026-12-20 11:26:56,839 WARNING completion ignored because another worker owns job=8783d604-c4e7-4408-9594-00c7cc5ac293
+$ docker compose logs --since 3m backup-worker-2 | grep -E "$FID2" | cut -c1-150
+backup-worker-2-1  | 2026-12-20 11:27:04,698 INFO backup verified file=e751bac8-2446-46dc-b33c-e258fdb0d5f1 attempts=2
+# process_job(): UPDATE backup_jobs SET status=VERIFIED WHERE job_id=%s AND worker_id=%s AND status=RUNNING -> rowcount 0 for the stale worker.
+
+=== B5_lease_recovery STEP 07 - B5. Reset WORKER_DELAY_SECONDS=0 after the experiment === 2026-12-20 16:27:17 +0500
+$ sed -i "s/^WORKER_DELAY_SECONDS=.*/WORKER_DELAY_SECONDS=0/" .env; grep -E "^(WORKER_DELAY_SECONDS|LEASE_SECONDS)" .env; set -a; source .env; set +a
+WORKER_DELAY_SECONDS=0
+LEASE_SECONDS=15
+$ docker compose --profile cluster up -d --force-recreate backup-worker-1 backup-worker-2 2>&1 | grep -E "worker.*Started"
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+$ rm -f lease-test.txt; docker compose --profile cluster ps --format "table {{.Service}}\t{{.Status}}"
+SERVICE           STATUS
+api               Up 3 minutes (healthy)
+backup-worker-1   Up 1 second
+backup-worker-2   Up 1 second
+minio             Up About an hour
+yb1               Up About an hour
+yb2               Up 32 minutes
+yb3               Up 32 minutes
