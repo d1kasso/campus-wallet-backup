@@ -1,0 +1,29 @@
+
+=== B9_load STEP 01 - B9. Test environment (recorded with the results) === 2026-12-20 17:03:15 +0500
+$ { echo "date: $(date "+%Y-%m-%d %H:%M:%S %z")"; echo "host: $(powershell -NoProfile -c "(Get-CimInstance Win32_OperatingSystem).Caption + \" | \" + (Get-CimInstance Win32_Processor).Name + \" | RAM \" + [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1) + \" GB\"" | tr -d "\r")"; echo "docker: $(docker --version) | $(docker compose version)"; echo "topology: 3 YugabyteDB nodes (RF3), MinIO, api (1 uvicorn process), 2 backup workers, WORKER_DELAY_SECONDS=$WORKER_DELAY_SECONDS"; echo "client: scripts/load_transfers.py on the host (python $(python -V 2>&1 | cut -d" " -f2), httpx), API_URL=$API_URL"; echo "workload: REQUEST_COUNT=50 per level, amount 1.00, unique uuid4 idempotency key per request, Almazuly -> Dias"; } | tee "$OUT"
+date: 2026-12-20 17:03:15 +0500
+host: Майкрософт Windows 10 Pro | Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz | RAM 15.9 GB
+docker: Docker version 29.3.1, build c2be9cc | Docker Compose version v5.1.1
+topology: 3 YugabyteDB nodes (RF3), MinIO, api (1 uvicorn process), 2 backup workers, WORKER_DELAY_SECONDS=0
+client: scripts/load_transfers.py on the host (python 3.14.0, httpx), API_URL=http://localhost:8000
+workload: REQUEST_COUNT=50 per level, amount 1.00, unique uuid4 idempotency key per request, Almazuly -> Dias
+$ curl -s http://localhost:8000/health; echo; docker compose --profile cluster ps --format "{{.Service}}" | tr "\n" " "; echo
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}
+api backup-worker-1 backup-worker-2 minio yb1 yb2 yb3 
+
+=== B9_load STEP 02 - B9. Load test: 1, 5 and 10 concurrent clients, 50 requests each === 2026-12-20 17:03:23 +0500
+$ for c in 1 5 10; do echo "--- CONCURRENCY=$c REQUEST_COUNT=50 ---"; CONCURRENCY=$c python scripts/load_transfers.py; sleep 3; done | tee -a "$OUT"
+--- CONCURRENCY=1 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 1, 'seconds': 27.91, 'requests_per_second': 1.79, 'median_ms': 543.83, 'p95_ms': 656.21, 'errors': 0}
+--- CONCURRENCY=5 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 5, 'seconds': 10.32, 'requests_per_second': 4.84, 'median_ms': 992.09, 'p95_ms': 1190.44, 'errors': 0}
+--- CONCURRENCY=10 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 10, 'seconds': 9.92, 'requests_per_second': 5.04, 'median_ms': 1796.87, 'p95_ms': 2977.09, 'errors': 0}
+
+=== B9_load STEP 03 - B9. After the load: reconciliation still holds === 2026-12-20 17:04:23 +0500
+$ q "SELECT 'total_balance='||sum(balance) FROM accounts WHERE run_id='$RUN_ID'"
+total_balance=5780.00
+$ q "SELECT 'broken transfers: '||count(*) FROM (SELECT transfer_id FROM ledger_entries GROUP BY transfer_id HAVING count(*)<>2 OR sum(CASE WHEN direction='DEBIT' THEN amount ELSE -amount END)<>0) x"
+broken transfers: 0
+$ for i in $(seq 1 60); do p=$(q "SELECT count(*) FROM files WHERE run_id='$RUN_ID' AND file_kind='RECEIPT' AND status<>'BACKED_UP'"); [ "$p" = 0 ] && break; sleep 2; done; echo "receipts not yet backed up: $p (after ~$((i*2)) s)"
+receipts not yet backed up: 0 (after ~20 s)

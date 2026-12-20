@@ -1,0 +1,12 @@
+date: 2026-12-20 17:03:15 +0500
+host: Microsoft Windows 10 Pro | Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz | RAM 15.9 GB
+docker: Docker version 29.3.1, build c2be9cc | Docker Compose version v5.1.1
+topology: 3 YugabyteDB nodes (RF3), MinIO, api (1 uvicorn process), 2 backup workers, WORKER_DELAY_SECONDS=0
+client: scripts/load_transfers.py on the host (python 3.14.0, httpx), API_URL=http://localhost:8000
+workload: REQUEST_COUNT=50 per level, amount 1.00, unique uuid4 idempotency key per request, Almazuly -> Dias
+--- CONCURRENCY=1 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 1, 'seconds': 27.91, 'requests_per_second': 1.79, 'median_ms': 543.83, 'p95_ms': 656.21, 'errors': 0}
+--- CONCURRENCY=5 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 5, 'seconds': 10.32, 'requests_per_second': 4.84, 'median_ms': 992.09, 'p95_ms': 1190.44, 'errors': 0}
+--- CONCURRENCY=10 REQUEST_COUNT=50 ---
+{'requests': 50, 'concurrency': 10, 'seconds': 9.92, 'requests_per_second': 5.04, 'median_ms': 1796.87, 'p95_ms': 2977.09, 'errors': 0}
