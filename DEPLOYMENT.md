@@ -27,7 +27,7 @@ Always deploy the tagged release, not a working folder with experiments:
 ```bash
 git clone https://github.com/d1kasso/campus-wallet-backup.git
 cd campus-wallet-backup
-git checkout final-release
+git checkout final
 cp .env.example .env
 ```
 

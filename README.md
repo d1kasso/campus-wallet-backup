@@ -116,7 +116,7 @@ restore without a verified backup → 409.
 
 ## Final project (Part B)
 
-Full deployment from the `final-release` tag: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+Full deployment from the `final` tag: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
 ```text
 DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any&connect_timeout=5
@@ -147,8 +147,9 @@ and `evidence/run_manifest.txt`.
 
 Final report (5 pages + appendix with all screenshots and the manifest):
 `report/Final_Report_S23068801.pdf` (and `.docx`); slides: `report/slides/Final_Slides_S23068801.pdf`
-(and `.pptx`, with speaker notes). The `final-release` tag (commit 4b30916) is the deployed code;
-later commits add only evidence, report and slides.
+(and `.pptx`, with speaker notes). The submission tag is `final`. Its code is commit 4b30916, which was
+deployed in B8 from the earlier tag `final-release`; the commits after it add only evidence, report and slides
+(`git diff final-release final -- app tests scripts docker-compose.yml Dockerfile requirements.txt .env.example` is empty).
 
 ## Changes vs. reference
 
@@ -174,7 +175,7 @@ later commits add only evidence, report and slides.
   its tablet server only `yb1:7100`; with the master leader on another node it never registered.
   The yb1 command now passes `tserver_master_addrs={yb1:7100,yb2:7100,yb3:7100}`
   (`evidence/B6_incident_notes.txt`).
-- `DEPLOYMENT.md` documents the full local deployment from the `final-release` tag (B8).
+- `DEPLOYMENT.md` documents the full local deployment from the `final` tag (B8).
 
 ## Security and integrity rules
 

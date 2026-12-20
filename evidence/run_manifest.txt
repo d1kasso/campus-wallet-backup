@@ -3,7 +3,8 @@ RUN MANIFEST — Campus Wallet, Receipt Backup and Recovery (final project)
 Student name / student ID: Almazuly Dias / S23068801
 RUN_ID: CWFB-S23068801-RUN01
 Git repository: https://github.com/d1kasso/campus-wallet-backup
-Final commit hash: 4b30916d1805c06a8f4b4f2eefcd2df1225de915 (tag final-release; deployed from a clean clone of this tag in B8)
+Final commit hash: 4b30916d1805c06a8f4b4f2eefcd2df1225de915 (code; tag final-release, deployed from a clean clone of this tag in B8)
+Submission tag: final = 4b30916 plus evidence, report and slides only; git diff final-release final over app, tests, scripts, docker-compose.yml, Dockerfile, requirements.txt, .env.example is empty
 Endterm tag: endterm (also endterm-pre-defense) -> daea408
 Host machine (OS, CPU, RAM): Microsoft Windows 10 Pro 10.0.19045 | Intel(R) Core(TM) i5-9300H CPU @ 2.40GHz (8 threads) | 15.9 GB RAM (Docker Desktop VM limit 7.68 GiB)
 Docker / Docker Compose version: 29.3.1, build c2be9cc / 5.1.1
