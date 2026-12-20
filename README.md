@@ -151,6 +151,8 @@ Final report (5 pages + appendix with all screenshots and the manifest):
 deployed in B8 from the earlier tag `final-release`; the commits after it add only evidence, report and slides
 (`git diff final-release final -- app tests scripts docker-compose.yml Dockerfile requirements.txt .env.example` is empty).
 
+Contribution record (work log, changes vs. the reference, AI assistance): **[CONTRIBUTIONS.md](CONTRIBUTIONS.md)**.
+
 ## Changes vs. reference
 
 - **Bug fix — `yb-volume-init` service.** With the pinned image `yugabytedb/yugabyte:2026.1.3.2-b1`
