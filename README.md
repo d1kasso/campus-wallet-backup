@@ -119,7 +119,7 @@ restore without a verified backup → 409.
 Full deployment from the `final-release` tag: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
 ```text
-DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any
+DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any&connect_timeout=5
 ```
 
 ```bash
@@ -144,6 +144,11 @@ Evidence for every step is in `evidence/` — screenshots of a real Git Bash run
 (`evidence/screenshots/B1_cluster`, `B2_B4_wallet`, `B5_lease_recovery`, `B6_raft_failures`,
 `B7_reconcile_tests`, `B8_deployment`, `B9_load`), each with the raw text in `tour_log.txt`,
 and `evidence/run_manifest.txt`.
+
+Final report (5 pages + appendix with all screenshots and the manifest):
+`report/Final_Report_S23068801.pdf` (and `.docx`); slides: `report/slides/Final_Slides_S23068801.pdf`
+(and `.pptx`, with speaker notes). The `final-release` tag (commit 4b30916) is the deployed code;
+later commits add only evidence, report and slides.
 
 ## Changes vs. reference
 
