@@ -114,16 +114,36 @@ The other tests in that file exercise wallet features that belong to the final p
 Errors: missing/wrong token → 401, empty file → 422, > 5 MiB → 413, unknown id → 404,
 restore without a verified backup → 409.
 
-## Final cluster setup (final project)
+## Final project (Part B)
+
+Full deployment from the `final-release` tag: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
 ```text
 DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any
 ```
 
 ```bash
-docker compose --profile cluster up -d yb2 yb3
+docker compose --profile cluster up -d yb2 yb3                                   # B1
 docker compose --profile cluster up -d --build api backup-worker-1 backup-worker-2
+docker compose exec api pytest -q tests/test_integration.py                      # B7: 6 passed
 ```
+
+Final architecture:
+
+```
+client ─► FastAPI api ─► YugabyteDB yb1 ┐  accounts, transfers, ledger_entries,
+              │          YugabyteDB yb2 ├─ files, backup_jobs  (RF 3, Raft per tablet)
+              │          YugabyteDB yb3 ┘
+              ▼
+            MinIO  originals/ backups/ restored/   (receipts: originals/<RUN_ID>/receipts/<transfer_id>.json)
+              ▲
+ backup-worker-1, backup-worker-2: generate receipt → claim job (lease) → copy → verify SHA-256
+```
+
+Evidence for every step is in `evidence/` — screenshots of a real Git Bash run per part
+(`evidence/screenshots/B1_cluster`, `B2_B4_wallet`, `B5_lease_recovery`, `B6_raft_failures`,
+`B7_reconcile_tests`, `B8_deployment`, `B9_load`), each with the raw text in `tour_log.txt`,
+and `evidence/run_manifest.txt`.
 
 ## Changes vs. reference
 
@@ -136,7 +156,15 @@ docker compose --profile cluster up -d --build api backup-worker-1 backup-worker
   region, but the AWS CLI and boto3 refuse to sign requests without one.
 - `scripts/demo_endterm.sh`: scripted A3–A4 run that also shows invalid requests failing and saves raw
   evidence.
-- `.gitignore` also excludes the demo files (`sample.txt`, `backup-copy.txt`, `restored-copy.txt`).
+- `.gitignore` also excludes the demo files (`sample.txt`, `backup-copy.txt`, `restored-copy.txt`,
+  `receipt-*.json`, `lease-test.txt`).
+- **Bug fix — idempotent replay status (final, B3).** `POST /transfers` is declared with
+  `status_code=201`, so a replayed `Idempotency-Key` also answered 201 and
+  `test_wallet_transfer_and_idempotency` failed (1 failed, 5 passed). The handler now sets 200 in both
+  replay paths (key found up front; key inserted by a concurrent request). Result: 6 passed
+  (`evidence/B3_idempotency_status_fix.txt`).
+- `.env.example` lists all three SQL endpoints in `DATABASE_URL` (B1), and `DEPLOYMENT.md` documents the
+  full local deployment (B8).
 
 ## Security and integrity rules
 

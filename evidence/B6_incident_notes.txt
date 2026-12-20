@@ -1,0 +1,28 @@
+B6 incident log - recovery after the two-node failure (2026-12-20, UTC+05:00, RUN_ID CWFB-S23068801-RUN01)
+
+16:36:05  yb2 and yb3 stopped (RF3 majority lost).
+16:36:34  POST /transfers (key outage-CWFB-S23068801-RUN01-001) -> HTTP 500 after 28.4 s; /health -> 503
+          "Dependency unavailable: OperationalError"; GET /accounts -> 500. No fake success.
+16:36:51  yb2 and yb3 started again. Both joined, tablet servers ALIVE, SQL on yb2/yb3 answered.
+16:37-16:43  /health stayed 503. Cause found:
+          - postgres (YSQL) on yb1 had restarted while the majority was lost; it accepted TCP
+            connections but every new session hung after "Session id acquired".
+          - DATABASE_URL listed yb1,yb2,yb3 but had NO connect_timeout, so psycopg waited on yb1
+            forever and never tried yb2/yb3: a slow node is worse than a dead one.
+16:43:29  Fix 1 (configuration): DATABASE_URL += &connect_timeout=5 ; api and workers recreated.
+16:43:46  /health -> 200. Connection test inside the api container:
+            multi-host URL with connect_timeout=5 -> connected to yb2 in 5.04 s
+            yb1 only, connect_timeout=5           -> ConnectionTimeout after 5.01 s
+            yb2 only                               -> connected in 0.02 s
+16:44:34  Fix 2 (operations): docker compose restart yb1 (the hung YSQL process).
+16:44:43  Retry of the outage key -> HTTP 201: the transfer was created now, i.e. nothing had been
+          committed during the outage; the idempotency key makes the client retry safe.
+16:44-16:52  yb1 tablet server stayed DEAD: after a restart yugabyted on yb1 (the node started
+          without --join) gives its tserver only master address {yb1:7100}; the yb1 master was a
+          FOLLOWER (leader on yb2), so the tserver could not find the master leader.
+16:52:22  Fix 3 (operations): yb-admin master_leader_stepdown <yb1 master uuid> -> yb1 master LEADER.
+16:52:39  yb1 YSQL answers; all three tablet servers ALIVE; health 200 in 0.03 s.
+
+Lessons: (1) failover in the driver needs a connect timeout; (2) restarting the bootstrap node of
+a yugabyted cluster may need the master leader moved to it; (3) wallet totals were unchanged
+(see 07_after_recovery.png and B7).

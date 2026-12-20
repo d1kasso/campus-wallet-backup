@@ -1,0 +1,1 @@
+{'requests': 300, 'concurrency': 5, 'seconds': 382.56, 'requests_per_second': 0.78, 'median_ms': 6852.45, 'p95_ms': 7450.51, 'errors': 0}

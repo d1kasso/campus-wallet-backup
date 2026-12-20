@@ -1,0 +1,53 @@
+
+=== B7_reconcile_tests STEP 01 - B7. Reconciliation 1: total balance per RUN_ID (transfers only move value) === 2026-12-20 16:54:00 +0500
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c 'SELECT run_id,sum(balance) AS total_balance FROM accounts GROUP BY run_id;'
+        run_id        | total_balance 
+----------------------+---------------
+ CWFB-S23068801-RUN01 |       4720.00
+(1 row)
+
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT sum(amount) FILTER (WHERE direction='DEBIT') AS all_debits, sum(amount) FILTER (WHERE direction='CREDIT') AS all_credits, count(*) AS ledger_entries, count(DISTINCT transfer_id) AS transfers FROM ledger_entries;"
+ all_debits | all_credits | ledger_entries | transfers 
+------------+-------------+----------------+-----------
+     738.00 |      738.00 |            628 |       314
+(1 row)
+
+# Total is compared with the value recorded before and after every failure test (B6 baseline/after screenshots).
+
+=== B7_reconcile_tests STEP 02 - B7. Reconciliation 2: every transfer has exactly one DEBIT and one CREDIT of equal amount === 2026-12-20 16:54:04 +0500
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT t.transfer_id,count(*) AS entries, count(*) FILTER (WHERE l.direction='DEBIT') AS debits, count(*) FILTER (WHERE l.direction='CREDIT') AS credits, sum(CASE WHEN l.direction='DEBIT' THEN l.amount ELSE -l.amount END) AS net FROM transfers t JOIN ledger_entries l USING(transfer_id) GROUP BY t.transfer_id HAVING count(*)<>2 OR count(*) FILTER (WHERE l.direction='DEBIT')<>1 OR count(*) FILTER (WHERE l.direction='CREDIT')<>1 OR sum(CASE WHEN l.direction='DEBIT' THEN l.amount ELSE -l.amount END)<>0;"
+ transfer_id | entries | debits | credits | net 
+-------------+---------+--------+---------+-----
+(0 rows)
+
+# 0 rows = no broken transfer.
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT count(*) AS transfers_without_ledger FROM transfers t WHERE NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.transfer_id=t.transfer_id);"
+ transfers_without_ledger 
+--------------------------
+                        0
+(1 row)
+
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT count(*) AS negative_balances FROM accounts WHERE balance < 0;"
+ negative_balances 
+-------------------
+                 0
+(1 row)
+
+
+=== B7_reconcile_tests STEP 03 - B7. Receipts: every transfer has a receipt, all receipts backed up and verified === 2026-12-20 16:54:08 +0500
+$ docker compose exec -T yb1 bin/ysqlsh -h yb1 -U yugabyte -d yugabyte -c "SELECT t.status AS transfer_status, f.status AS receipt_status, j.status AS backup_job, count(*) FROM transfers t LEFT JOIN files f ON f.transfer_id=t.transfer_id LEFT JOIN backup_jobs j ON j.file_id=f.file_id WHERE t.run_id='$RUN_ID' GROUP BY 1,2,3 ORDER BY 4 DESC;"
+ transfer_status | receipt_status | backup_job | count 
+-----------------+----------------+------------+-------
+ RECEIPT_READY   | BACKED_UP      | VERIFIED   |   314
+(1 row)
+
+
+=== B7_reconcile_tests STEP 04 - B7. All six integration tests inside the API container === 2026-12-20 16:54:11 +0500
+$ docker compose exec -T api pytest -v tests/test_integration.py 2>&1 | grep -E "PASSED|FAILED|ERROR|passed|failed"
+tests/test_integration.py::test_health PASSED                            [ 16%]
+tests/test_integration.py::test_wallet_transfer_and_idempotency PASSED   [ 33%]
+tests/test_integration.py::test_two_ledger_entries PASSED                [ 50%]
+tests/test_integration.py::test_insufficient_balance PASSED              [ 66%]
+tests/test_integration.py::test_receipt_is_backed_up PASSED              [ 83%]
+tests/test_integration.py::test_upload_backup_loss_and_restore PASSED    [100%]
+======================== 6 passed, 2 warnings in 6.19s =========================

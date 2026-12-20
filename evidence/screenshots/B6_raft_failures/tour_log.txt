@@ -1,0 +1,147 @@
+
+=== B6_raft_failures STEP 01 - B6. Baseline: three tablet servers ALIVE, tablet leaders, wallet totals === 2026-12-20 16:28:36 +0500
+$ tservers
+host        status
+yb1:9100   ALIVE
+yb2:9100   ALIVE
+yb3:9100   ALIVE
+$ leaders
+accounts        LEADER yb1:9100  followers yb3:9100,yb2:9100
+transfers       LEADER yb3:9100  followers yb2:9100,yb1:9100
+ledger_entries  LEADER yb3:9100  followers yb2:9100,yb1:9100
+files           LEADER yb1:9100  followers yb3:9100,yb2:9100
+backup_jobs     LEADER yb1:9100  followers yb3:9100,yb2:9100
+$ totals
+accounts=22  total_balance=4720.00
+transfers=12
+
+=== B6_raft_failures STEP 02 - B6. One node down: stop yb3 (leader of transfers + ledger tablets) during a transfer workload === 2026-12-20 16:28:43 +0500
+# Workload: 300 transfers of 1.00, 5 concurrent clients (more than 50 so that the stop happens mid-run).
+$ docker compose exec -T -e API_URL=http://localhost:8000 -e ADMIN_TOKEN -e SENDER_ID -e RECEIVER_ID -e REQUEST_COUNT=300 -e CONCURRENCY=5 api python scripts/load_transfers.py > "$SHOTDIR/load_one_node_down.txt" 2>&1 & LP=$!; echo "workload started $(date +%T)"; sleep 3; docker compose stop yb3 2>&1 | tail -1; echo "yb3 stopped $(date +%T)"; wait $LP; echo "workload finished $(date +%T)"; cat "$SHOTDIR/load_one_node_down.txt"
+workload started 16:28:43
+ Container campus-wallet-backup-yb3-1 Stopped 
+yb3 stopped 16:28:47
+workload finished 16:35:06
+{'requests': 300, 'concurrency': 5, 'seconds': 382.56, 'requests_per_second': 0.78, 'median_ms': 6852.45, 'p95_ms': 7450.51, 'errors': 0}
+
+=== B6_raft_failures STEP 03 - B6. With yb3 down: leaders moved to yb1/yb2, API still serves reads and writes === 2026-12-20 16:35:08 +0500
+$ sleep 5; leaders
+accounts        LEADER yb1:9100  followers yb3:9100,yb2:9100
+transfers       LEADER yb1:9100  followers yb2:9100,yb3:9100
+ledger_entries  LEADER yb1:9100  followers yb2:9100,yb3:9100
+files           LEADER yb1:9100  followers yb3:9100,yb2:9100
+backup_jobs     LEADER yb1:9100  followers yb3:9100,yb2:9100
+$ tservers
+host        status
+yb1:9100   ALIVE
+yb2:9100   ALIVE
+yb3:9100   DEAD
+$ curl -s -w "  -> HTTP %{http_code}\n" $API/health; xfer "one-down-$RUN_ID-$(date +%s)"
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}  -> HTTP 200
+{"transfer_id":"58b6cf05-102a-46b0-8330-ee0ca657651d","run_id":"CWFB-S23068801-RUN01","idempotency_key":"one-d
+
+=== B6_raft_failures STEP 04 - B6. Recovery: start yb3, it rejoins as a follower === 2026-12-20 16:35:49 +0500
+$ docker compose start yb3 2>&1 | tail -1; for i in $(seq 1 40); do tservers | grep -q "yb3:9100   ALIVE" && break; sleep 3; done; echo "yb3 back after ~$((i*3)) s"
+ Container campus-wallet-backup-yb3-1 Started 
+yb3 back after ~6 s
+$ tservers
+host        status
+yb1:9100   ALIVE
+yb2:9100   ALIVE
+yb3:9100   ALIVE
+$ leaders
+accounts        LEADER yb1:9100  followers yb2:9100,yb3:9100
+transfers       LEADER yb2:9100  followers yb3:9100,yb1:9100
+ledger_entries  LEADER yb3:9100  followers yb2:9100,yb1:9100
+files           LEADER yb1:9100  followers yb2:9100,yb3:9100
+backup_jobs     LEADER yb1:9100  followers yb2:9100,yb3:9100
+$ totals
+accounts=22  total_balance=4720.00
+transfers=313
+
+=== B6_raft_failures STEP 05 - B6. Two nodes down: stop yb2 AND yb3 - RF3 majority lost === 2026-12-20 16:36:03 +0500
+$ docker compose stop yb2 yb3 2>&1 | tail -2; echo "yb2+yb3 stopped $(date +%T)"
+ Container campus-wallet-backup-yb2-1 Stopped 
+ Container campus-wallet-backup-yb3-1 Stopped 
+yb2+yb3 stopped 16:36:05
+$ echo "transfer sent $(date +%T)"; xfer "outage-$RUN_ID-001" 40; echo "client gave up/failed $(date +%T)"
+transfer sent 16:36:05
+Internal Server Error  -> HTTP 500 in 28.429533s
+client gave up/failed 16:36:34
+$ curl -s --max-time 20 -w "  -> HTTP %{http_code} in %{time_total}s\n" $API/health; echo "$(date +%T)"
+{"detail":"Dependency unavailable: OperationalError"}  -> HTTP 503 in 6.616467s
+16:36:41
+$ curl -s --max-time 20 -w "  -> HTTP %{http_code} in %{time_total}s\n" $API/accounts | cut -c1-110
+Internal Server Error  -> HTTP 500 in 6.624472s
+
+=== B6_raft_failures STEP 06 - B6. Recovery of both nodes: health OK, membership back === 2026-12-20 16:36:50 +0500
+$ docker compose start yb2 yb3 2>&1 | tail -2; echo "started $(date +%T)"; for i in $(seq 1 60); do curl -sf --max-time 5 $API/health >/dev/null && break; sleep 3; done; echo "health OK at $(date +%T)"
+ Container campus-wallet-backup-yb2-1 Started 
+ Container campus-wallet-backup-yb3-1 Started 
+started 16:36:51
+health OK at 16:44:37
+$ for i in $(seq 1 40); do [ $(tservers | grep -c ALIVE) = 3 ] && break; sleep 3; done; tservers
+host        status
+yb1:9100   ALIVE
+yb2:9100   ALIVE
+yb3:9100   ALIVE
+$ leaders
+accounts        LEADER yb3:9100  followers yb1:9100,yb2:9100
+transfers       LEADER yb3:9100  followers yb2:9100,yb1:9100
+ledger_entries  LEADER yb2:9100  followers yb3:9100,yb1:9100
+files           LEADER yb1:9100  followers yb2:9100,yb3:9100
+backup_jobs     LEADER yb1:9100  followers yb3:9100,yb2:9100
+
+
+=== B6_raft_failures STEP 07 - B6. After recovery: the outage request was never committed; totals unchanged === 2026-12-20 16:53:35 +0500
+# Same Idempotency-Key as the request that got HTTP 500 during the outage (16:36:34).
+$ xfer "outage-$RUN_ID-001"
+HTTP 200 in 0.087132s  {"transfer_id":"60e4a38e-7ed8-483c-be25-6415c2c95be9","run_i
+
+$ q "SELECT idempotency_key, status, created_at FROM transfers WHERE idempotency_key='outage-$RUN_ID-001'"
+outage-CWFB-S23068801-RUN01-001|RECEIPT_READY|2026-12-20 11:44:43.160799+00
+# created_at 11:44:43 UTC = 16:44:43 local: created by the first retry after recovery (HTTP 201), not during the outage.
+$ totals
+accounts=22  total_balance=4720.00
+transfers=314
+# Baseline before B6: accounts=22 total_balance=4720.00 -> value was moved, never created or lost.
+
+=== B6_raft_failures STEP 08 - B6. Incident found and fixed: hung yb1 YSQL, connect_timeout, master leader moved === 2026-12-20 16:53:40 +0500
+$ grep "^DATABASE_URL" .env
+DATABASE_URL=postgresql://yugabyte:yugabyte@yb1:5433,yb2:5433,yb3:5433/yugabyte?target_session_attrs=any&connect_timeout=5
+$ cat "$SHOTDIR/connect_timeout_test.txt"
+OK   multi-host URL with connect_timeout=5 (now in .env): connected to yb2 in 5.04s
+ERR  yb1 only, connect_timeout=5: ConnectionTimeout after 5.01s: 'connection timeout expired'
+OK   yb2 only: connected to yb2 in 0.02s
+$ $YBA list_all_masters | cut -c1-90
+Master UUID                      	RPC Host/Port        	State    	Role 	Broadcast Host/Por
+ed92df39ef0849c4aa0cfa45939069a0 	yb1:7100             	ALIVE    	LEADER 	yb1:7100        
+caf358a4891645b2b84990dfb978766a 	yb3:7100             	ALIVE    	FOLLOWER 	yb3:7100      
+9dddaee7e1ac4d00ba64543a2c251d70 	yb2:7100             	ALIVE    	FOLLOWER 	yb2:7100      
+$ tservers; curl -s -w "  -> HTTP %{http_code} in %{time_total}s\n" $API/health
+host        status
+yb1:9100   ALIVE
+yb2:9100   ALIVE
+yb3:9100   ALIVE
+{"status":"ok","run_id":"CWFB-S23068801-RUN01"}  -> HTTP 200 in 0.027926s
+$ sed -n "1,4p;12,13p" evidence/B6_incident_notes.txt
+B6 incident log - recovery after the two-node failure (2026-12-20, UTC+05:00, RUN_ID CWFB-S23068801-RUN01)
+
+16:36:05  yb2 and yb3 stopped (RF3 majority lost).
+16:36:34  POST /transfers (key outage-CWFB-S23068801-RUN01-001) -> HTTP 500 after 28.4 s; /health -> 503
+16:43:29  Fix 1 (configuration): DATABASE_URL += &connect_timeout=5 ; api and workers recreated.
+16:43:46  /health -> 200. Connection test inside the api container:
+
+# First attempt of step 07 (ran at 16:44:43 while yb1 was being restarted; its retry created the outage transfer, HTTP 201):
+=== B6_raft_failures STEP 07 - B6. After recovery: retry the outage key, totals unchanged === 2026-12-20 16:44:43 +0500
+# Same Idempotency-Key as the request sent during the outage: 200 = it had committed later, 201 = it never committed.
+$ xfer "outage-$RUN_ID-001"
+{"transfer_id":"60e4a38e-7ed8-483c-be25-6415c2c95be9","run_id":"CWFB-S23068801-RUN01","idempotency_key":"outag
+$ q "SELECT idempotency_key, status, created_at::time(0) FROM transfers WHERE idempotency_key='outage-$RUN_ID-001'"
+ysqlsh: error: connection to server at "yb1" (172.18.0.4), port 5433 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+$ totals
+ysqlsh: error: connection to server at "yb1" (172.18.0.4), port 5433 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
+ysqlsh: error: connection to server at "yb1" (172.18.0.4), port 5433 failed: Connection refused
+	Is the server running on that host and accepting TCP/IP connections?
